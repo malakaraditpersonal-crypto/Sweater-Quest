@@ -62,6 +62,10 @@ button:disabled{background:#d9c9d9;box-shadow:0 .2em 0 #bba8bb;cursor:default;tr
 #grid button span{display:block;font-size:.66em;line-height:1.15;min-height:2.3em}
 #grid button i{display:block;font-style:normal;font-size:.85em;color:#b8860b;letter-spacing:.05em}
 #grid button:disabled{background:#e4dbe4;color:#9b869b}
+.shopitem h3{margin:.45em 0;color:var(--rose)}.shopgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45em;margin:.65em 0;text-align:left}.shopitem{background:#fff;border:2px solid #f0dbe4;border-radius:1em;padding:.55em .65em;position:relative;z-index:1}.shopitem b{display:block;color:var(--rose)}.shopitem small{font-size:.75em}.shopitem button{margin-top:.4em;padding:.35em .9em;font-size:.85em}.wallet{color:#9a6a12;font-weight:700}.shopitem .swatch{display:inline-block;width:1em;height:1em;border-radius:50%;vertical-align:middle;border:1px solid #0002;background:var(--sw)}#saveCodeText{width:100%;resize:vertical;font:inherit;font-size:.75em;user-select:text;-webkit-user-select:text;background:#fff;border:2px solid #e8cdda;border-radius:.7em;padding:.5em;color:var(--ink)}@media(max-width:520px){.shopgrid{grid-template-columns:1fr}}
+.shop-preview{position:sticky;top:0;z-index:2;background:var(--cream);padding:.2em 0;margin:.15em 0 .4em}.shop-preview .who{margin:0}.shop-preview .who canvas{width:6em;height:6em}
+.shopitem .upgrade-dots{display:inline-flex;gap:.22em;margin-left:.45em;vertical-align:middle}.shopitem .upgrade-dots i{width:.68em;height:.68em;border:1.5px solid var(--pink-d);border-radius:50%;background:transparent}.shopitem .upgrade-dots i.filled{background:var(--pink-d)}
+.card.shop{animation:none}
 .stars{display:flex;justify-content:center;gap:.2em;font-size:3em;line-height:1;margin:.1em 0}
 .stars b{color:#e6d6de;font-weight:400}
 .stars b.on{color:#ffc43d;text-shadow:0 .05em 0 #d99a12;animation:star .55s cubic-bezier(.2,2,.4,1) both;animation-delay:var(--d)}
@@ -117,10 +121,45 @@ const seeded=s=>()=>(s=s*16807%2147483647)/2147483647;
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-const SAVE={unl:1,stars:{},best:{},girl:1,style:'pixel',glasses:false,mode:'cozy',music:.7,sfx:.8,mute:false,shake:!REDUCED,story:false};
+const SAVE={unl:1,stars:{},best:{},girl:1,style:'pixel',glasses:false,mode:'cozy',music:1,sfx:.8,mute:false,shake:!REDUCED,story:false,coins:0,skin:'classic',hat:'none',owned:{skin_classic:true,hat_none:true},upgrades:{heart:0,boots:0,magnet:0,feather:0},secrets:{yarn:[],keepsake:[],gold:[]},achievements:{},bossScenes:{},stats:{stomps:0,bosses:0},trail:'none',landing:'none',coinSound:'classic',pattern:'none',musicTrack:'cozy',gameSpeed:1,highContrast:false,altControls:false,unlockAll:false};
 try{Object.assign(SAVE,JSON.parse(store.get('sq_save')||'{}'))}catch(e){}
-SAVE.unl=clamp(Math.max(+SAVE.unl||1,+store.get('sq')||1),1,10);
+if(+SAVE.music===.7)SAVE.music=1;
+SAVE.unl=clamp(Math.max(+SAVE.unl||1,+store.get('sq')||1),1,12);
+SAVE.coins=Math.max(0,+SAVE.coins||0);SAVE.owned=Object.assign({skin_classic:true,hat_none:true},SAVE.owned||{});SAVE.upgrades=Object.assign({heart:0,boots:0,magnet:0,feather:0},SAVE.upgrades||{});
+SAVE.secrets=Object.assign({yarn:[],keepsake:[],gold:[]},SAVE.secrets&&typeof SAVE.secrets==='object'?SAVE.secrets:{});
+for(const k of ['yarn','keepsake','gold'])if(!Array.isArray(SAVE.secrets[k]))SAVE.secrets[k]=[];
+SAVE.achievements=SAVE.achievements&&typeof SAVE.achievements==='object'?SAVE.achievements:{};
+SAVE.bossScenes=SAVE.bossScenes&&typeof SAVE.bossScenes==='object'?SAVE.bossScenes:{};
+SAVE.stats=Object.assign({stomps:0,bosses:0,bossLevels:{}},SAVE.stats&&typeof SAVE.stats==='object'?SAVE.stats:{});
+SAVE.stats.bossLevels=SAVE.stats.bossLevels&&typeof SAVE.stats.bossLevels==='object'?SAVE.stats.bossLevels:{};
+SAVE.gameSpeed=clamp(+SAVE.gameSpeed||1,.5,1.5);
+if(SAVE.highContrast)cv.style.filter='contrast(1.35) saturate(1.15)';
 const save=()=>{store.set('sq_save',JSON.stringify(SAVE));store.set('sq',SAVE.unl)};
+const secretCount=kind=>SAVE.secrets[kind].length;
+const levelUnlocked=n=>SAVE.unlockAll||n<=10&&n<=SAVE.unl||n===11&&secretCount('yarn')>=5||n===12&&secretCount('yarn')>=10&&secretCount('keepsake')>=10;
+const ACHIEVEMENTS=[
+ ['first-secret','First Secret','Find your first hidden item.'],
+ ['yarn-collector','Yarn Collector','Find all 10 hidden yarn balls.'],
+ ['keepsake-collector','Keepsake Keeper','Find all 10 keepsakes.'],
+ ['gold-collector','Golden Touch','Find all 10 rare golden coins.'],
+ ['stomper','Fluffball Bouncer','Stomp 50 fluffballs.'],
+ ['boss-slayer','Moth Tamer','Defeat 4 bosses.'],
+ ['all-stars','Cozy Perfection','Earn 30 stars across the original worlds.']
+];
+function awardAchievement(id){
+ if(SAVE.achievements[id])return;
+ SAVE.achievements[id]=1;save();
+ const a=ACHIEVEMENTS.find(x=>x[0]===id);if(a&&p)floatText(p.x+11,p.y-18,'Badge earned: '+a[1],'#ffc43d');
+}
+function checkAchievements(){
+ if(secretCount('yarn')+secretCount('keepsake')+secretCount('gold'))awardAchievement('first-secret');
+ if(secretCount('yarn')>=10)awardAchievement('yarn-collector');
+ if(secretCount('keepsake')>=10)awardAchievement('keepsake-collector');
+ if(secretCount('gold')>=10)awardAchievement('gold-collector');
+ if(SAVE.stats.stomps>=50)awardAchievement('stomper');
+ if(SAVE.stats.bosses>=4)awardAchievement('boss-slayer');
+ if(Object.keys(SAVE.stars).filter(k=>+k<=10).reduce((n,k)=>n+(SAVE.stars[k]||0),0)>=30)awardAchievement('all-stars');
+}
 let AC=null,mg,mGain,sGain,s16=0,nT=0,noiseBuf,songKey=0,songStep=.19;
 const N=m=>440*Math.pow(2,(m-69)/12);
 function startAudio(){
@@ -130,7 +169,7 @@ function startAudio(){
   applyVolume();nT=AC.currentTime+.1;setInterval(sched,90)}
  if(AC.state!=='running'&&!document.hidden)AC.resume();
 }
-function applyVolume(){if(!AC)return;mg.gain.value=SAVE.mute?0:.55;mGain.gain.value=SAVE.music;sGain.gain.value=SAVE.sfx}
+function applyVolume(){if(!AC)return;mg.gain.value=SAVE.mute?0:.85;mGain.gain.value=SAVE.music;sGain.gain.value=SAVE.sfx}
 function tone(f,t0,d,v,type,bus,to){
  const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(to)o.frequency.exponentialRampToValueAtTime(to,t0+d);
  g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(v,t0+Math.min(.03,d/4));g.gain.exponentialRampToValueAtTime(.0001,t0+d);
@@ -143,7 +182,7 @@ function sched(){
  if(!AC||AC.state!=='running')return;
  if(nT<AC.currentTime)nT=AC.currentTime+.05;
  while(nT<AC.currentTime+.35){
-  const b=s16%128,bar=(b>>4)%4,s=b%16,ch=CH[bar],k=songKey;
+  const b=s16%128,bar=(b>>4)%4,s=b%16,ch=CH[bar],k=songKey+(SAVE.musicTrack==='moonlight'?-5:SAVE.musicTrack==='sunrise'?4:0);
   if(s===0){ch.forEach(m=>tone(N(m+k),nT,songStep*16,.045,'sine'));tone(N(ch[0]-12+k),nT,1.5,.11,'sine')}
   if(s===8)tone(N(ch[0]-12+k),nT,1.2,.08,'sine');
   if(s%2===0)tone(N(ch[(s/2)%4]+12+k),nT,.8,.055,'triangle');
@@ -161,7 +200,7 @@ function sfx(name){
   case'jump':T(67,0,.18,.09,'triangle',81);break;
   case'double':T(74,0,.18,.09,'triangle',90);T(86,.06,.15,.05,'sine');break;
   case'land':noise(n,.07,.08,500,sGain);break;
-  case'coin':{coinChain=t-coinT<50?Math.min(coinChain+1,10):0;coinT=t;const m=88+PE[coinChain%5]+(coinChain>4?12:0);T(m,0,.12,.06);T(m+7,.06,.18,.05);break}
+  case'coin':{coinChain=t-coinT<50?Math.min(coinChain+1,10):0;coinT=t;const m=88+PE[coinChain%5]+(coinChain>4?12:0),shift=SAVE.coinSound==='crystal'?12:SAVE.coinSound==='soft'?-8:0,kind=SAVE.coinSound==='soft'?'triangle':'sine';T(m+shift,0,.12,.06,kind);T(m+7+shift,.06,.18,.05,kind);break}
   case'stomp':T(60,0,.16,.14,'square',40);T(79,.05,.2,.07,'sine',91);noise(n,.1,.1,900,sGain);break;
   case'hurt':T(62,0,.28,.1,'square',45);noise(n,.15,.08,300,sGain);break;
   case'spring':T(55,0,.4,.13,'triangle',91);break;
@@ -185,11 +224,13 @@ function mkTheme(i){
   gr:q(GH[i],52,d?50:68),gr2:q(GH[i],52,d?40:56),dt:q(h+30,42,d?34:76),dt2:q(h+30,36,d?25:66),pl:q(h+10,85,d?78:88),sp:q(h+180,62,d?66:60),mo:q(h+40,75,d?74:68),
   leaf:[q(110,45,66),q(340,80,81),q(155,45,48),q(130,40,52),q(170,35,52),q(325,80,76),q(285,45,58),q(22,80,60),q(250,35,40),q(260,40,70)][i]};
 }
-const BOSS_LEVELS={5:3,10:5};
+const BOSS_LEVELS={5:3,10:5,11:4,12:7};
 /* Builds a level from a fixed seed, so every player gets the same layout. */
 function buildLevel(n){
  const R=seeded(n*7919+13),ri=(a,b)=>Math.round(a+R()*(b-a));
- const L={n,theme:mkTheme(n-1),grounds:[],plats:[],movers:[],crumbles:[],springs:[],spikes:[],flags:[],mons:[],coins:[],items:[],signs:[],decos:[],boss:null,wall:null};
+ const L={n,theme:mkTheme(n===11?4:n===12?8:(n-1)%10),grounds:[],plats:[],movers:[],crumbles:[],springs:[],spikes:[],flags:[],mons:[],coins:[],items:[],signs:[],decos:[],boss:null,wall:null,secretGate:null};
+ if(n===11)L.theme.n='Winter Festival';
+ if(n===12)L.theme.n='Secret Yarn Realm';
  const coin=(x,y)=>L.coins.push({x,y,got:0,vx:0,vy:0});
  const arc=(x,w,k,base,lift)=>{for(let j=0;j<k;j++)coin(x+w*(j+1)/(k+1),base-Math.sin(Math.PI*(j+1)/(k+1))*lift)};
  const walker=(x,a,b,kind)=>L.mons.push({kind,dead:0,x,y:G-22,w:30,h:22,a,b,d:R()<.5?-1:1,v:.75+n*.045});
@@ -237,18 +278,21 @@ function buildLevel(n){
  /* scenery that sits on the ground */
  L.grounds.forEach(g=>{for(let dx=30;dx<g.w-30;dx+=ri(60,150))L.decos.push({x:g.x+dx,k:(R()*4)|0,s:.8+R()*.5})});
  L.total=L.coins.length;
+ const secretGround=L.grounds[Math.min(L.grounds.length-1,Math.floor(L.grounds.length*.55))];
+ if(n<=10&&secretGround)L.secretGate={x:secretGround.x+secretGround.w*.55,y:G-28};
  return L;
 }
 const moverX=(m,tk)=>m.x0+(m.x1-m.x0)*(.5-.5*Math.cos(tk*m.sp+m.ph));
 
 /* ---------- player physics (shared with nothing else, tuned at 60 steps/s) ---------- */
 const GRAV=.6,JUMP=12.4,MAXV=3.7;
+const moveMax=()=>MAXV*(1+.08*Math.min(3,+SAVE.upgrades.boots||0))*(adminCheats.speed?2:1);
 const mkPlayer=x=>({x,y:G-46,px:x,py:G-46,vx:0,vy:0,w:22,h:46,face:1,on:1,coy:0,jb:0,air:0,spr:0,ride:-1});
 function physStep(p,inp,L,tk){
  const ev={};
  if(p.ride>=0){const m=L.movers[p.ride];p.x+=moverX(m,tk)-moverX(m,tk-1)}
  const dir=(inp.r?1:0)-(inp.l?1:0),was=p.on;
- if(dir){p.vx=clamp(p.vx+dir*(p.on?.62:.48),-MAXV,MAXV);p.face=dir}
+ if(dir){p.vx=clamp(p.vx+dir*(p.on?.62:.48),-moveMax(),moveMax());p.face=dir}
  else{p.vx*=p.on?.62:.84;if(Math.abs(p.vx)<.08)p.vx=0}
  p.x=clamp(p.x+p.vx,0,L.LW-p.w);
  const solid=L.wall&&L.wall.open<1?L.grounds.concat(L.wall):L.grounds;
@@ -297,6 +341,7 @@ function vectorSweater(x,y,s,rot){
 /* ---------- characters ----------
    One animation rig, two looks: drawn straight (smooth) or squeezed into a tiny
    outlined sprite (pixel, the original style). Feet are at 0,0. */
+const SHOP_SKINS={classic:{name:'Cozy Classic',color:'#fff3e0',price:0},berry:{name:'Berry Knit',color:'#ef7893',price:450},mint:{name:'Mint Sweater',color:'#83c9a5',price:550},sky:{name:'Cloud Blue',color:'#79bfe8',price:650},sun:{name:'Sunny Gold',color:'#f2c34e',price:750},plum:{name:'Plum Pudding',color:'#a77ac2',price:850}};
 function rig(g,o){
  const ph=o.ph||0,run=o.run||0,air=o.air||0,face=o.face||1,vy=o.vy||0,tm=o.t??t,sway=o.sway||0;
  const swing=Math.sin(ph)*run,lift=Math.abs(Math.cos(ph))*run;
@@ -313,7 +358,7 @@ function rig(g,o){
   if(g){rr(dx-3,-11+Yb*.5,6,10+dy-Yb*.5,2.5,'#fff');rr(dx-4+face,-3.5+dy,8,3.8,1.9,'#3b2f3f')}
   else{rr(dx-3.8,-10+Yb*.5,7.6,8+dy-Yb*.5,2.5,'#cdbb98');rr(dx-4+face,-3.5+dy,8.4,3.8,1.9,'#fff');c.fillStyle='#c9c0d2';c.fillRect(dx-4+face,-1,8.4,1)}
  });
- const top=o.sw?red:g?'#fff3e0':'#b9cfa8';
+ const top=o.sw?red:(o.cloth||(g?'#fff3e0':'#b9cfa8'));
  /* arms: behind-side first */
  const arm=side=>{
   const sx=side*7,sy=Yb-16;let hx,hh;
@@ -337,12 +382,22 @@ function rig(g,o){
  if(o.sw){c.fillStyle=redD;c.fillRect(-8,Yb-(g?14:10),16,2.2);rr(-4.5,Yb-21,9,4,2,redD);heart(0,Yb-15.5,2.4,'#fff3e0')}
  else if(g){dot(0,Yb-14,1.3,'#ff9aa2');rr(-3.5,Yb-19,7,3,1.5,'#ff9aa2')}
  else rr(-3,Yb-19,6,9.5,2,'#fff');
+ const pattern=o.pattern||SAVE.pattern;
+ if(!o.sw&&pattern&&pattern!=='none'){
+  c.save();c.beginPath();if(c.roundRect)c.roundRect(-8,Yb-19,16,g?7.5:12,4);else c.rect(-8,Yb-19,16,g?7.5:12);c.clip();
+  if(pattern==='stripes'){c.strokeStyle='#ffffffaa';c.lineWidth=2;for(let yy=Yb-18;yy<Yb-7;yy+=4){c.beginPath();c.moveTo(-9,yy);c.lineTo(9,yy);c.stroke()}}
+  else if(pattern==='dots'){for(let xx=-5;xx<=5;xx+=5)for(let yy=Yb-16;yy<Yb-7;yy+=5)dot(xx,yy,1.2,'#fff8')}
+  else if(pattern==='hearts'){heart(-3,Yb-14,1.5,'#ff6f91');heart(4,Yb-10,1.3,'#fff3e0')}
+  else if(pattern==='stars'){starPath(0,Yb-13,2.2,t*.01);c.fillStyle='#ffe27a';c.fill()}
+  c.restore();
+ }
  /* head */
  dot(0,hy,15,skin);
  c.fillStyle=hair;c.beginPath();c.arc(0,hy,15.6,Math.PI*1.02,Math.PI*1.98);c.fill();
  for(let i=-1;i<=1;i++){c.beginPath();c.arc(i*8+face,hy-5.5,6.5,0,Math.PI);c.fill()}
  if(!g)for(let i=-1;i<=1;i++)poly([[i*9-5.5,hy-12],[i*9-sway*.8,hy-23-Math.max(0,vy)*.25],[i*9+5.5,hy-12]],hair);
  else{[9,15].forEach(x=>dot(x,hy-11,4.2,'#ff6f91'));dot(12,hy-11,2.2,'#ffd0dc')}
+ if(o.hat==='crown'){poly([[-10,hy-12],[-8,hy-23],[-2,hy-17],[2,hy-26],[7,hy-17],[10,hy-22],[10,hy-11]],'#ffc43d');c.strokeStyle='#d99a12';c.lineWidth=1;c.stroke()}else if(o.hat==='flower'){dot(0,hy-17,4,'#ff6f91');for(let z=0;z<5;z++){const a=z*TAU/5;dot(Math.cos(a)*5,hy-17+Math.sin(a)*5,3,'#ffd5df')}dot(0,hy-17,2,'#ffc43d')}else if(o.hat==='halo'){c.strokeStyle='#ffd45e';c.lineWidth=2.4;c.beginPath();c.ellipse(0,hy-24,11,3,0,0,TAU);c.stroke()}
  c.strokeStyle=hairHi;c.lineWidth=1.6;c.beginPath();c.arc(0,hy,11.5,Math.PI*1.18,Math.PI*1.42);c.stroke();
  /* face */
  const fo=face*2.5,blink=(tm+(g?0:70))%190<7,ey=hy+3+(air&&vy<-3?-.8:0);
@@ -366,7 +421,7 @@ function drawChar(x,y,g,o){
  const sx=o.sx||1,sy=o.sy||1;
  c.save();c.translate(x,y);if(o.rot)c.rotate(o.rot);c.scale(sx,sy);
  const pixel=o.pixel??(SAVE.style==='pixel');
- o={glasses:SAVE.glasses,...o,pixel};
+ o={glasses:SAVE.glasses,cloth:SHOP_SKINS?.[SAVE.skin]?.color,hat:SAVE.hat,...o,pixel};
  if(!pixel){rig(g,o);c.restore();return}
  const main=c;c=octx;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,36,40);c.setTransform(.5,0,0,.5,18,36);rig(g,{...o,carry:false});c=main;
  const d=octx.getImageData(0,0,36,40),a=d.data,n=1440,k=new Uint8Array(n);
@@ -591,6 +646,16 @@ function drawItem(it){
  c.globalAlpha=.35;dot(it.x,y,19+Math.sin(t*.1)*2,'#fff');c.globalAlpha=1;
  dot(it.x,y,14,'#fff');c.strokeStyle=POWCOL[it.type];c.lineWidth=2.5;c.stroke();powerIcon(it.type,it.x,y,1);
 }
+function drawSecretGate(g){
+ const pulse=1+Math.sin(t*.12)*.08;
+ c.save();c.translate(g.x,g.y);c.scale(pulse,1);
+ c.globalAlpha=.22;oval(0,0,29,35,'#ffc43d');c.globalAlpha=1;
+ c.fillStyle='#77549a';c.beginPath();c.ellipse(0,0,16,24,0,Math.PI,TAU);c.fill();
+ c.fillStyle='#d9c0ff';c.beginPath();c.ellipse(0,1,11,19,0,Math.PI,TAU);c.fill();
+ c.fillStyle='#3c2a52';c.beginPath();c.ellipse(0,2,7,15,0,0,TAU);c.fill();
+ starPath(-3,-2,3,t*.06);c.fillStyle='#fff4ae';c.fill();
+ c.restore();
+}
 function drawWall(w){
  const k=w.open,y=w.y+k*w.h;if(k>=1)return;
  c.save();c.beginPath();c.rect(w.x-20,w.y-20,w.w+40,w.h+20);c.clip();
@@ -598,9 +663,10 @@ function drawWall(w){
  c.restore();
 }
 /* ---------- game state ---------- */
-let state='boot',L=null,p=null,cam={x:0,px:0,y:0,look:0},hearts=3,maxHearts=3,cn=0,hits=0,ticks=0,inv=0,cp=60,winT=0,lvl=1,shake=0,hitStop=0,iris=0,banner=0,deadT=0,paused=false;
-let parts=[],bubbles={},pw={magnet:0,feather:0,shield:0},anim={ph:0,run:0,sy:1,vsy:0,sway:0,vsway:0,idle:0},hudBump=0,heartBump=0,spikeWarn=null,partner={};
-const K={l:0,r:0,j:0};
+let state='boot',L=null,p=null,cam={x:0,px:0,y:0,look:0},hearts=3,maxHearts=3,cn=0,hits=0,ticks=0,levelSeconds=0,inv=0,cp=60,winT=0,lvl=1,shake=0,hitStop=0,iris=0,banner=0,deadT=0,paused=false;
+let parts=[],bubbles={},pw={magnet:0,feather:0,shield:0},anim={ph:0,run:0,sy:1,vsy:0,sway:0,vsway:0,idle:0},hudBump=0,heartBump=0,spikeWarn=null,partner={},secretGateUsed=false;
+const K={l:0,r:0,j:0,down:0};
+const adminCheats={fly:false,noclip:false,god:false,speed:false};
 const girl=()=>!!SAVE.girl,otherGirl=()=>!SAVE.girl;
 
 function say(who,text,force){const b=bubbles[who];if(b&&b.t>0&&!force)return;bubbles[who]={text,t:130,age:0}}
@@ -615,20 +681,21 @@ function setupLevel(n){
  lvl=n;L=buildLevel(n);
  if(layerTheme!==n-1)buildLayers(L.theme);
  initAmbient();
- songKey=[0,2,-3,5,-2,4,-5,-1,-4,0][n-1];songStep=[.19,.185,.2,.19,.21,.17,.205,.19,.22,.175][n-1];
+ const trackIndex=(n-1)%10;songKey=[0,2,-3,5,-2,4,-5,-1,-4,0][trackIndex];songStep=[.19,.185,.2,.19,.21,.17,.205,.19,.22,.175][trackIndex];
 }
 function startLevel(n){
  setupLevel(n);
- maxHearts=SAVE.mode==='cozy'?5:3;hearts=maxHearts;
- p=mkPlayer(60);cn=0;hits=0;ticks=0;inv=0;cp=60;winT=0;parts=[];bubbles={};pw={magnet:0,feather:0,shield:0};
+ maxHearts=(SAVE.mode==='cozy'?5:3)+Math.min(2,+SAVE.upgrades.heart||0);hearts=maxHearts;
+ p=mkPlayer(60);cn=0;hits=0;ticks=0;levelSeconds=0;inv=0;cp=60;winT=0;parts=[];bubbles={};pw={magnet:0,feather:0,shield:0};
  anim={ph:0,run:0,sy:1,vsy:0,sway:0,vsway:0,idle:0};cam={x:camMin(),px:camMin(),y:0,look:70};spikeWarn=null;shake=0;hitStop=0;paused=false;
- partner={wear:0};
+ partner={wear:0};secretGateUsed=false;
  state='play';iris=1;banner=170;
  if(L.boss)say('p','Something is fluttering ahead… 🦋',1);else say('p',pick(['Let’s go! 🧶','This sweater won’t deliver itself!','Off I go! 💕']),1);
 }
 function respawn(){p=mkPlayer(cp);cam.look=70;cam.x=cam.px=clamp(cp+11-VW*.45+cam.look,camMin(),camMax());inv=100;iris=.75}
 function resetBoss(){const b=L.boss;if(b&&!b.dead){b.state='sleep';b.hp=b.max;b.drops=[];b.x=(b.a+b.b)/2;b.y=150}}
 function hurt(fell,fromX){
+ if(adminCheats.god||adminCheats.noclip)return;
  if(inv>0&&!fell)return;
  if(pw.shield&&!fell){pw.shield=0;inv=70;burst(p.x+11,p.y+23,'dot',18,{col:'#a8e4ff',spd:4,g:0});sfx('pop');say('p','Bubble saved me! 🫧',1);return}
  hearts--;hits++;heartBump=24;inv=90;sfx('hurt');if(SAVE.shake)shake=10;hitStop=5;
@@ -644,16 +711,16 @@ function collect(){
  const mx=p.x+11,my=p.y+24;
  for(const q of L.coins){
   if(q.got)continue;
-  if(pw.magnet){const dx=mx-q.x,dy=my-q.y,d=Math.hypot(dx,dy);if(d<150){const s=1.2+(150-d)/16;q.x+=dx/d*s;q.y+=dy/d*s}}
-  if(Math.abs(q.x-mx)<21&&Math.abs(q.y-my)<30){q.got=1;cn++;hudBump=12;burst(q.x,q.y,'star',5,{col:'#ffe27a',spd:2.2,g:0,life:20});sfx('coin')}
+  if(pw.magnet){const dx=mx-q.x,dy=my-q.y,d=Math.hypot(dx,dy);const radius=150+Math.min(3,+SAVE.upgrades.magnet||0)*25;if(d<radius){const s=1.2+(radius-d)/16;q.x+=dx/d*s;q.y+=dy/d*s}}
+  if(Math.abs(q.x-mx)<21&&Math.abs(q.y-my)<30){q.got=1;cn++;SAVE.coins++;save();hudBump=12;burst(q.x,q.y,'star',5,{col:'#ffe27a',spd:2.2,g:0,life:20});sfx('coin')}
  }
  for(const it of L.items){
   if(it.got||Math.abs(it.x-mx)>24||Math.abs(it.y-my)>34)continue;
   it.got=1;sfx('power');burst(it.x,it.y,'star',14,{col:POWCOL[it.type],spd:3.4,g:0});floatText(it.x,it.y-18,POWMSG[it.type]);
   if(it.type==='heart')hearts=Math.min(maxHearts,hearts+1);
   else if(it.type==='shield')pw.shield=1;
-  else if(it.type==='magnet')pw.magnet=600;
-  else{pw.feather=900;p.air=1}
+  else if(it.type==='magnet')pw.magnet=600*(1+.2*Math.min(3,+SAVE.upgrades.magnet||0));
+  else{pw.feather=900*(1+.2*Math.min(3,+SAVE.upgrades.feather||0));p.air=1}
  }
 }
 function updateMonsters(){
@@ -668,7 +735,7 @@ function updateMonsters(){
   if(m.kind==='hop')m.y=G-22-Math.abs(Math.sin(t*.055+m.a))*50;
   if(state==='play'&&hit(hb,m)){
    if(p.vy>.5&&p.y+p.h-p.vy<=m.y+12&&m.kind!=='spiky'){
-    m.dead=1;p.vy=K.j?-11.5:-8.5;p.spr=1;p.air=pw.feather?1:p.air;hitStop=4;sfx('stomp');
+    m.dead=1;SAVE.stats.stomps++;save();checkAchievements();p.vy=K.j?-11.5:-8.5;p.spr=1;p.air=pw.feather?1:p.air;hitStop=4;sfx('stomp');
     burst(m.x+15,m.y+8,'star',10,{spd:3});puff(m.x+15,m.y+22,8);say('p',pick(['Boing! 😆','Sorry, little one! 🙏','Bounce! ✨']),1);
    }else hurt(false,m.x+15);
   }
@@ -719,18 +786,34 @@ function updatePlayerAnim(ev){
  if(ev.jump){anim.vsy=.11;puff(p.x+11,p.y+46,6)}
  if(ev.double){anim.vsy=.1;burst(p.x+11,p.y+40,'feather',7,{col:'#fff',spd:1.6,g:.04})}
  if(ev.spring)anim.vsy=.17;
- if(ev.land!==undefined&&ev.land>3){anim.vsy=-Math.min(.2,ev.land*.016);puff(p.x+11,p.y+46,Math.min(10,ev.land|0));if(ev.land>7)sfx('land')}
+ if(ev.land!==undefined&&ev.land>3){anim.vsy=-Math.min(.2,ev.land*.016);puff(p.x+11,p.y+46,Math.min(10,ev.land|0));if(SAVE.landing!=='none'){const col=SAVE.landing==='hearts'?'#ff6f91':SAVE.landing==='petals'?'#ffb7cd':'#ffe27a';burst(p.x+11,p.y+46,SAVE.landing==='hearts'?'heart':SAVE.landing==='petals'?'confetti':'star',8,{col,spd:2,g:.04,life:28})}if(ev.land>7)sfx('land')}
  anim.vsy+=(1-anim.sy)*.19;anim.vsy*=.74;anim.sy=clamp(anim.sy+anim.vsy,.72,1.25);
  anim.vsway+=(p.vx*1.1-anim.sway)*.12;anim.vsway*=.8;anim.sway+=anim.vsway;
  anim.idle=(!p.vx&&p.on)?anim.idle+1:0;
 }
 function playStep(){
  ticks++;
+ levelSeconds+=1/(60*SAVE.gameSpeed);
  p.px=p.x;p.py=p.y;
+ if(adminCheats.fly||adminCheats.noclip){
+  const sp=adminCheats.speed?10:5;
+  p.vx=K.r?sp:K.l?-sp:0;
+  p.vy=0;p.on=0;p.x=clamp(p.x+p.vx,0,L.LW-p.w);
+  if(K.j)p.y-=sp;if(K.down)p.y+=sp;
+  p.y=clamp(p.y,-100,G-p.h);
+  updatePlayerAnim({});
+  if(adminCheats.noclip){inv=2}
+ }else{
  const inp={l:K.l,r:K.r,j:K.j,feather:pw.feather>0};
  const ev=physStep(p,inp,L,ticks);
  if(ev.jump)sfx('jump');if(ev.double)sfx('double');if(ev.spring){sfx('spring');say('p',pick(['Wheee! 🍄','So high!']),1)}
  updatePlayerAnim(ev);
+ }
+ if(L.secretGate&&!secretGateUsed&&p.on&&Math.abs(p.x+11-L.secretGate.x)<24){secretGateUsed=true;openSecretRoom();return}
+ if(SAVE.trail!=='none'&&p.on&&Math.abs(p.vx)>.3&&ticks%5===0){
+  const col=SAVE.trail==='hearts'?'#ff6f91':SAVE.trail==='petals'?'#ffb7cd':'#ffe27a';
+  parts.push({type:SAVE.trail==='hearts'?'heart':SAVE.trail==='petals'?'confetti':'star',x:p.x+11,y:p.y+39,vx:rand(-.4,.4),vy:rand(-.5,.1),g:0,l:28,max:28,s:.8,col,r:rand(0,6)});
+ }
  for(const s of L.crumbles){
   if(s.state===1){if(--s.tm<=0){s.state=2;s.tm=0;s.vy=0;sfx('crumble')}}
   else if(s.state===2){s.vy+=.4;s.dy+=s.vy;if(++s.tm>200){s.state=0;s.dy=0;puff(s.x+28,s.y+8,6)}}
@@ -764,12 +847,19 @@ function winStep(){
 }
 let result=null;
 function finishLevel(){
- const ratio=L.total?cn/L.total:1,goals=[true,ratio>=.7,hits===0],stars=goals.filter(Boolean).length,secs=Math.round(ticks/60);
+ const ratio=L.total?cn/L.total:1,goals=[true,ratio>=.7,hits===0],stars=goals.filter(Boolean).length,secs=Math.round(levelSeconds);
  const newBest=!SAVE.best[lvl]||secs<SAVE.best[lvl];
  SAVE.stars[lvl]=Math.max(SAVE.stars[lvl]||0,stars);if(newBest)SAVE.best[lvl]=secs;
- if(lvl>=SAVE.unl&&lvl<10)SAVE.unl=lvl+1;save();
- result={goals,stars,secs,newBest,coins:cn,total:L.total};
- state='result';showResult();
+ if(lvl>=SAVE.unl&&lvl<10)SAVE.unl=lvl+1;
+ if(L.boss&&!SAVE.stats.bossLevels[lvl]){SAVE.stats.bossLevels[lvl]=1;SAVE.stats.bosses++}
+ const bonus=10+stars*5;SAVE.coins+=bonus;save();checkAchievements();
+ result={goals,stars,secs,newBest,coins:cn,total:L.total,bonus:10+stars*5};
+ state='result';
+ if(L.boss&&!SAVE.bossScenes[lvl]){
+  SAVE.bossScenes[lvl]=1;save();
+  const scene=lvl===5?['The moth fluttered down beside the path.','“I thought that sweater was for me!”','“There’s enough warmth for everyone.”']:lvl===10?['The Rainbow Castle doors swung open.','“You crossed every world to bring this?”','“And I would do it all again.”']:lvl===11?['Snow drifted softly around the old tower.','“You found the winter thread!”','“Let’s knit something for the whole valley.”']:['The secret realm glowed with golden yarn.','“You found every keepsake!”','“This little world belongs to all of us.”'];
+  card('bossStory',`<h2>${L.theme.n} · A Quiet Moment</h2><p style="font-size:2em">🦋　🧶　✨</p><p>${scene.map(s=>`<span>${s}</span>`).join('<br>')}</p><div class="row"><button class="big" data-a="continue" data-focus>Continue</button></div>`,{continue:showResult});
+ }else showResult();
 }
 const camMin=()=>touchUser?-190:-40,camMax=()=>Math.max(camMin(),L.LW-VW+(touchUser?190:60));
 function updateCamera(){
@@ -876,6 +966,10 @@ function render(a){
  L.plats.forEach(s=>vis(s.x,s.w)&&drawPlat(s.x,s.y,s.w,T));
  L.movers.forEach(m=>{const x=lerp(moverX(m,ticks-(paused||state!=='play'?0:1)),moverX(m,ticks),a);if(vis(x,m.w)){drawPlat(x,m.y,m.w,T,'#d9607a');dot(x+5,m.y+7,3,'#d9607a');dot(x+m.w-5,m.y+7,3,'#d9607a')}});
  L.crumbles.forEach(s=>{if(!vis(s.x,s.w)||s.dy>140)return;const j=s.state===1?rand(-1.6,1.6):0;c.globalAlpha=clamp(1-s.dy/130,0,1);drawPlat(s.x+j,s.y+s.dy,s.w,T,'#8d6b7e');c.strokeStyle='#5a3d5c88';c.lineWidth=1.3;c.beginPath();c.moveTo(s.x+20+j,s.y+s.dy+1);c.lineTo(s.x+25+j,s.y+s.dy+7);c.lineTo(s.x+22+j,s.y+s.dy+13);c.stroke();c.globalAlpha=1});
+ if(L.secretGate&&Math.abs(L.secretGate.x-p.x)<190&&vis(L.secretGate.x-24,48)){
+  drawSecretGate(L.secretGate);
+  if(Math.abs(L.secretGate.x-p.x)<110)label('Secret nook',L.secretGate.x,G-76,11,'#fff','center','#6d558f');
+ }
  for(const q of L.coins)if(!q.got&&vis(q.x,10))drawCoin(q.x,q.y+Math.sin(t*.06+q.x*.03)*2,q.x*.02);
  L.items.forEach(it=>!it.got&&vis(it.x-20,40)&&drawItem(it));
  for(const m of L.mons)if(m.dead<17&&vis(m.x,30)){const x=lerp(m.px??m.x,m.x,a),y=lerp(m.py??m.y,m.y,a);if(!m.dead&&m.kind!=='bat')oval(x+15,G+1,14-(G-22-y)*.1,3,'#3b1f4a2b');drawMonster(m,x,y,p.x-x,T)}
@@ -912,6 +1006,7 @@ function drawHouse(x,T){
  rr(x+52,G-56,27,25,7,'#ffe08a');c.fillStyle='#a9806b';c.fillRect(x+64.5,G-56,2.4,25);c.fillRect(x+52,G-45,27,2.4);
  heart(x+46,G-96,9,'#fff3e0');
 }
+const formatTime=secs=>`${(secs/60)|0}:${String(secs%60).padStart(2,'0')}`;
 function drawHUD(){
  const l=12+safeL,hb=heartBump?Math.sin(heartBump*.9)*heartBump*.13:0;
  rr(l,10,maxHearts*24+14,30,15,'#fffffff0');
@@ -923,6 +1018,10 @@ function drawHUD(){
  rr(bx-10,13,bw+20,22,11,'#fffffff0');rr(bx,22,bw,4,2,'#ead7e2');rr(bx,22,Math.max(4,bw*k),4,2,'#ff8f9f');
  L.flags.forEach(f=>dot(bx+bw*clamp(f.x/L.GX,0,1),24,2.6,f.on?'#d9607a':'#bfa9bd'));
  heart(bx+bw,24,6,'#d9443f');pixelSweater(bx+bw*k,23,21,0);
+ const tx=VW-124-safeR,best=SAVE.best[lvl];
+ rr(tx,51,116,43,12,'#fffffff0');
+ label(formatTime(Math.floor(levelSeconds)),tx+58,63,14,'#5a3d5c');
+ label(`Best ${best?formatTime(best):'--:--'}`,tx+58,82,10,'#8d6b8f');
  const b=L.boss;if(b&&b.state!=='sleep'&&!b.dead){rr(VW/2-90,44,180,34,14,'#fffffff0');label('Moth Queen',VW/2,54,11,'#6d558f');const w=156/b.max;for(let i=0;i<b.max;i++)rr(VW/2-78+i*w+1.5,63,w-3,8,4,i<b.hp?'#a885b8':'#e6d3dc')}
 }
 /* ---------- screens, input, fullscreen, main loop ---------- */
@@ -961,6 +1060,22 @@ function card(name,html,actions={},cls){
  syncControls();
  if(!touchUser)ui.querySelector('[data-focus],button:not(:disabled)')?.focus({preventScroll:true});
 }
+function openSecretRoom(){
+ paused=true;
+ const items=[['yarn','🧶','Hidden Yarn Ball','A rare skein, tucked away.'],['keepsake','🧸','Keepsake','A little memory from this world.'],['gold','🪙','Golden Coin','Worth 250 coins.']];
+ const list=items.map(([kind,icon,name,desc])=>{
+  const found=SAVE.secrets[kind].includes(lvl);
+  return `<div class="shopitem"><b>${icon} ${name}</b><small>${desc}</small><button data-a="collectSecret" data-kind="${kind}" ${found?'disabled':''}>${found?'Collected':'Collect'}</button></div>`;
+ }).join('');
+ card('secretRoom',`<h2>A Secret Nook ✨</h2><p>You found a hidden room in ${L.theme.n}!</p><div class="shopgrid">${list}</div><div class="row"><button class="alt" data-a="leave" data-focus>Return to level</button></div>`,{
+  collectSecret:b=>{
+   const kind=b.dataset.kind;if(!['yarn','keepsake','gold'].includes(kind)||SAVE.secrets[kind].includes(lvl))return;
+   SAVE.secrets[kind].push(lvl);if(kind==='gold')SAVE.coins+=250;
+   checkAchievements();save();sfx('power');openSecretRoom();
+  },
+  leave:()=>{paused=false;closeUI();syncControls()}
+ });
+}
 function closeUI(){screen='';ui.hidden=true;ui.innerHTML='';previews=[];document.activeElement?.blur?.();syncControls()}
 function syncControls(){
  const playing=!screen&&(state==='play'||state==='dead');
@@ -982,21 +1097,106 @@ function gate(){
 }
 function fsHelpThenTitle(){card('fshelp',`<h2>Fullscreen was blocked</h2><p>This browser or app didn’t allow it. You can keep playing in the window, or open the game in your main browser.</p><div class="row"><button data-a="ok">Keep playing</button></div>`,{ok:titleScreen})}
 
+const SHOP_HATS={none:{name:'No accessory',price:0},flower:{name:'Petal Pin',price:400},crown:{name:'Tiny Crown',price:900},halo:{name:'Star Halo',price:1200}};
+const SHOP_EXTRAS={
+ trail:{none:{name:'No Trail',price:0},stardust:{name:'Stardust Trail',price:180},hearts:{name:'Heart Trail',price:240},petals:{name:'Petal Trail',price:300}},
+ landing:{none:{name:'No Landing Effect',price:0},stars:{name:'Star Landing',price:220},hearts:{name:'Heart Landing',price:260},petals:{name:'Petal Landing',price:320}},
+ coinSound:{classic:{name:'Classic Coin',price:0},crystal:{name:'Crystal Chime',price:200},soft:{name:'Soft Bell',price:200}},
+ pattern:{none:{name:'Plain Knit',price:0},stripes:{name:'Striped Knit',price:250},dots:{name:'Polka Dot Knit',price:275},hearts:{name:'Heart Knit',price:300},stars:{name:'Star Knit',price:350}},
+ musicTrack:{cozy:{name:'Cozy Theme',price:0},moonlight:{name:'Moonlight Theme',price:350},sunrise:{name:'Sunrise Theme',price:350}}
+};
+const SHOP_CATALOG={skin:SHOP_SKINS,hat:SHOP_HATS,...SHOP_EXTRAS};
+for(const [type,items] of Object.entries(SHOP_CATALOG))for(const [id,item] of Object.entries(items))if(!item.price)SAVE.owned[type+'_'+id]=true;
+let shopPreview=null,previewMusicTimer=0;
+function shopPosition(button,action){
+ const card=button.closest('.card'),cardTop=card.getBoundingClientRect().top;
+ return {scrollTop:card.scrollTop,offset:button.getBoundingClientRect().top-cardTop,action,type:button.dataset.type,id:button.dataset.id};
+}
+function shopScreen(restore){
+ backTo=shopScreen;
+ if(!shopPreview)shopPreview={type:'skin',id:SAVE.skin};
+ const cards=(type,desc)=>Object.entries(SHOP_CATALOG[type]).map(([id,x])=>shopCard(type,id,x.name,x.price,desc,x.color)).join('');
+ const ups=[['heart','Heart Pocket','Start each run with another heart. Up to +2.'],['boots','Springy Boots','Move 8% faster per level. Up to 3 levels.'],['magnet','Magnet Thread','Wider coin pull and longer magnet gifts. Up to 3.'],['feather','Feather Stitch','Double-jump gifts last longer. Up to 3.']];
+ const upCards=ups.map(([id,name,desc])=>{const lv=+SAVE.upgrades[id]||0,max=id==='heart'?2:3,cost=350+lv*350,dots=Array.from({length:max},(_,i)=>`<i class="${i<lv?'filled':''}"></i>`).join('');return `<div class="shopitem"><b>✨ ${name}<span class="upgrade-dots" role="img" aria-label="Level ${lv} of ${max}">${dots}</span></b><small>${desc}</small><button data-a="upgrade" data-id="${id}" ${lv>=max||SAVE.coins<cost?'disabled':''}>${lv>=max?'Max level':'Upgrade · 🪙 '+cost}</button></div>`}).join('');
+ const pv=shopPreview,pi=SHOP_CATALOG[pv.type]?.[pv.id];
+ card('shop',`<h2>Cozy Coin Shop</h2><p class="wallet">🪙 ${SAVE.coins} coins · coins save as you collect them</p><small>Preview before buying; purchased items are equipped automatically.</small>
+ <div class="shop-preview"><div class="who"><canvas width="140" height="140" data-shop-preview="1"></canvas></div><p><b>${pi?.name||'Your outfit'} preview</b></p></div>
+ <h3>Outfits & accessories</h3><div class="shopgrid">${cards('skin','A fresh sweater color')}${cards('hat','A little headwear for your hero')}</div>
+ <h3>Trails & landing effects</h3><div class="shopgrid">${cards('trail','Leaves a little sparkle behind')}${cards('landing','A burst when you touch down')}</div>
+ <h3>Sweater patterns</h3><div class="shopgrid">${cards('pattern','A pattern for your knit')}</div>
+ <h3>Coin sounds & music</h3><div class="shopgrid">${cards('coinSound','A new coin pickup sound')}${cards('musicTrack','A different musical mood')}</div>
+ <h3>Permanent boosters</h3><div class="shopgrid">${upCards}</div><div class="row"><button class="alt" data-a="back">Back</button></div>`,{
+  preview:b=>{const type=b.dataset.type,id=b.dataset.id,restore=shopPosition(b,'preview');shopPreview={type,id};if(type==='coinSound'){const old=SAVE.coinSound;SAVE.coinSound=id;sfx('coin');SAVE.coinSound=old}else if(type==='musicTrack'){SAVE.musicTrack=id;clearTimeout(previewMusicTimer);previewMusicTimer=setTimeout(()=>{if(!SAVE.owned['musicTrack_'+id])SAVE.musicTrack='cozy'},4000)}shopScreen(restore)},
+  buy:b=>{const type=b.dataset.type,id=b.dataset.id,entry=SHOP_CATALOG[type]?.[id],key=type+'_'+id;if(!entry)return;if(SAVE.coins<entry.price&&!SAVE.owned[key])return;const restore=shopPosition(b,'buy');if(SAVE.owned[key]){SAVE[type]=id;shopPreview={type,id};save();shopScreen(restore);return}SAVE.coins-=entry.price;SAVE.owned[key]=true;SAVE[type]=id;shopPreview={type,id};save();sfx('power');shopScreen(restore)},
+  upgrade:b=>{const id=b.dataset.id,lv=+SAVE.upgrades[id]||0,max=id==='heart'?2:3,cost=350+lv*350;if(lv>=max||SAVE.coins<cost)return;const restore=shopPosition(b,'upgrade');SAVE.coins-=cost;SAVE.upgrades[id]=lv+1;save();sfx('power');shopScreen(restore)},back:titleScreen
+ },'shop');
+ if(restore){
+  const shop=ui.querySelector('.card.shop');shop.scrollTop=restore.scrollTop;
+  const target=[...shop.querySelectorAll('[data-a]')].find(el=>el.dataset.a===restore.action&&(!restore.type||el.dataset.type===restore.type)&&(!restore.id||el.dataset.id===restore.id));
+  if(target){
+   shop.scrollTop+=target.getBoundingClientRect().top-shop.getBoundingClientRect().top-restore.offset;
+   if(!target.disabled)target.focus({preventScroll:true});
+  }
+ }
+ previews=[...ui.querySelectorAll('canvas[data-shop-preview]')];
+}
+function shopCard(type,id,name,price,desc,color){
+ const key=type+'_'+id,owned=!!SAVE.owned[key],equipped=SAVE[type]===id;
+ return `<div class="shopitem"><b>${color?`<i class="swatch" style="--sw:${color}"></i> `:'✨ '}${name}</b><small>${desc}</small><button data-a="preview" data-type="${type}" data-id="${id}">Preview</button><button data-a="buy" data-type="${type}" data-id="${id}" ${!owned&&SAVE.coins<price?'disabled':''}>${equipped?'Equipped':owned?'Equip':`Buy · 🪙 ${price}`}</button></div>`;
+}
+
+let adminTyped='',adminTypedTimer=0,adminBack=null;
+function adminMenu(){
+ adminBack=screen==='admin'?adminBack:(state==='play'?()=>{paused=false;closeUI();syncControls()}:backTo||titleScreen);
+ if(state==='play'&&screen!=='admin')paused=true;
+ const toggle=(id,label)=>`<button data-a="toggle" data-id="${id}" aria-pressed="${adminCheats[id]}">${adminCheats[id]?'✓ ':''}${label}</button>`;
+ card('admin',`<h2>Admin Menu</h2><p><small>PC cheat controls</small></p>
+ <div class="chips">
+ ${toggle('fly','Fly')}
+ ${toggle('noclip','Noclip / Clip')}
+ ${toggle('god','God Mode')}
+ ${toggle('speed','Fast Movement')}
+ </div>
+ <div class="row">
+ <button data-a="coins">99999 Coins</button>
+ <button data-a="hearts">Max Hearts</button>
+ <button data-a="unlock">Unlock All Levels</button>
+ ${state==='play'?'<button data-a="killboss">Kill Boss</button><button data-a="win">Win Level</button>':''}
+ </div>
+ <div class="row"><button class="alt" data-a="close" data-focus>Close</button></div>`,{
+  toggle:b=>{const id=b.dataset.id;adminCheats[id]=!adminCheats[id];sfx('power');adminMenu()},
+  coins:()=>{SAVE.coins=99999;save();sfx('coin');adminMenu()},
+  hearts:()=>{maxHearts=(SAVE.mode==='cozy'?5:3)+Math.min(2,+SAVE.upgrades.heart||0);hearts=maxHearts;inv=180;sfx('power');adminMenu()},
+  unlock:()=>{SAVE.unl=12;SAVE.unlockAll=true;SAVE.story=true;save();sfx('win');adminMenu()},
+  killboss:()=>{const b=L?.boss;if(b){b.dead=1;b.drops=[];if(L.wall)L.wall.open=1;sfx('win')}adminMenu()},
+  win:()=>{paused=false;closeUI();state='win';winT=0;syncControls();sfx('win')},
+  close:()=>{if(state==='play'){paused=false;closeUI();syncControls()}else adminBack()}
+ });
+}
+
+function achievementsScreen(back){
+ const earned=ACHIEVEMENTS.filter(([id])=>SAVE.achievements[id]).length;
+ const rows=ACHIEVEMENTS.map(([id,name,desc])=>`<div class="shopitem"><b>${SAVE.achievements[id]?'🏅':'🔒'} ${name}</b><small>${desc}</small><small>${SAVE.achievements[id]?'Earned':'Not yet earned'}</small></div>`).join('');
+ card('achievements',`<h2>Badges · ${earned}/${ACHIEVEMENTS.length}</h2><div class="shopgrid">${rows}</div><div class="row"><button class="alt" data-a="back" data-focus>Back</button></div>`,{back});
+}
+
 function titleScreen(){
  state='title';paused=false;backTo=titleScreen;if(!L||L.n!==1)setupLevel(1);songKey=0;songStep=.19;
  const got=Object.values(SAVE.stars).reduce((a,b)=>a+b,0);
- card('title',`<div class="logo">Sweater Quest</div><p class="tag">One handmade sweater. Ten cozy worlds.</p>
- <div class="menu"><button class="big" data-a="play" data-focus>${SAVE.unl>1?'Continue':'Play'}</button>
- <div class="row" style="margin:0"><button class="alt" data-a="how">How to play</button><button class="alt" data-a="set">Settings</button><button class="alt" data-a="cred">Credits</button></div></div>
- ${got?`<p class="tag">★ ${got} / 30</p>`:''}`,{play:charScreen,how:howScreen,set:()=>settings(titleScreen),cred:credits},'clear');
+ card('title',`<div class="logo">Sweater Quest</div><p class="tag">One handmade sweater. Ten cozy worlds and hidden places.</p>
+ <p class="tag wallet">🪙 ${SAVE.coins} coins</p><div class="menu"><button class="big" data-a="play" data-focus>${SAVE.unl>1?'Continue':'Play'}</button><button data-a="shop">🛍️ Coin Shop</button>
+ <div class="row" style="margin:0"><button class="alt" data-a="badges">Badges</button><button class="alt" data-a="how">How to play</button><button class="alt" data-a="set">Settings</button><button class="alt" data-a="cred">Credits</button></div></div>
+ ${got?`<p class="tag">★ ${got} / 30</p>`:''}`,{play:charScreen,shop:shopScreen,badges:()=>achievementsScreen(titleScreen),how:howScreen,set:()=>settings(titleScreen),cred:credits},'clear');
 }
 function howScreen(){
  card('how',`<h2>How to play</h2><div class="keys">
- <b>Move</b><span>◀ ▶ buttons, arrow keys, A / D, or a gamepad</span>
+ <b>Move</b><span>◀ ▶ buttons, arrow keys, A / D, or a gamepad. Optional I / J / K / L keys in Settings.</span>
  <b>Jump</b><span>▲ button, Space, W or ↑. Hold for a higher jump</span>
  <b>Stomp</b><span>Land on fluffballs and moths. Never on spiky ones</span>
  <b>Pause</b><span>Esc or P. F toggles fullscreen, M mutes</span>
  <b>Gifts</b><span>💗 heart · 🧲 coin magnet · 🫧 shield · 🪶 double jump</span>
+ <b>Secrets</b><span>Look for a glowing nook in each original world. Collect yarn balls, keepsakes, and golden coins inside.</span>
+ <b>Shop</b><span>Coins are saved as you collect them. Spend them on outfits, accessories, and permanent upgrades.</span>
  <b>Stars</b><span>Deliver, grab 70% of coins, and take no hits</span></div>
  <div class="row"><button data-a="ok" data-focus>Back</button></div>`,{ok:titleScreen});
 }
@@ -1008,13 +1208,63 @@ function settings(back){
  card('settings',`<h2>Settings</h2>
  <label class="opt">Music <input type="range" id="vm" min="0" max="1" step=".05" value="${SAVE.music}"></label>
  <label class="opt">Sound effects <input type="range" id="vs" min="0" max="1" step=".05" value="${SAVE.sfx}"></label>
+ <label class="opt">Game speed · ${SAVE.gameSpeed.toFixed(1)}× <input type="range" id="speed" min=".5" max="1.5" step=".1" value="${SAVE.gameSpeed}"></label>
  <div class="opt">Screen shake <span class="chips">${chip('shake',true,'On')}${chip('shake',false,'Off')}</span></div>
- <div class="row"><button data-a="ok" data-focus>Done</button>${standalone?'':`<button class="alt" data-a="fs">${isFull()?'Exit fullscreen':'Fullscreen'}</button>`}${back===titleScreen?'<button class="alt" data-a="reset">Reset progress</button>':''}</div>`,{
-  s:b=>{SAVE.shake=b.dataset.v==='true';save();settings(back)},ok:back,fs:async()=>{await toggleFull();if(screen==='settings')setTimeout(()=>screen==='settings'&&settings(back),300)},
-  reset:b=>{if(b.dataset.sure){Object.assign(SAVE,{unl:1,stars:{},best:{},story:false});save();titleScreen()}else{b.dataset.sure=1;b.textContent='Tap again to erase'}}});
+ <div class="opt">High contrast <span class="chips">${chip('highContrast',true,'On')}${chip('highContrast',false,'Off')}</span></div>
+ <div class="opt">Alternate keys · IJKL <span class="chips">${chip('altControls',true,'On')}${chip('altControls',false,'Off')}</span></div>
+ <div class="row"><button data-a="savecode">Save Code</button><button data-a="badges">Badges</button><button data-a="ok" data-focus>Done</button>${standalone?'':`<button class="alt" data-a="fs">${isFull()?'Exit fullscreen':'Fullscreen'}</button>`}${back===titleScreen?'<button class="alt" data-a="reset">Reset progress</button>':''}</div>`,{
+  s:b=>{const key=b.dataset.k;SAVE[key]=b.dataset.v==='true';if(key==='highContrast')cv.style.filter=SAVE.highContrast?'contrast(1.35) saturate(1.15)':'';save();settings(back)},
+  savecode:()=>saveCodeScreen(back),badges:()=>achievementsScreen(()=>settings(back)),ok:back,fs:async()=>{await toggleFull();if(screen==='settings')setTimeout(()=>screen==='settings'&&settings(back),300)},
+  reset:b=>{if(b.dataset.sure){Object.assign(SAVE,{unl:1,stars:{},best:{},story:false,coins:0,skin:'classic',hat:'none',owned:{skin_classic:true,hat_none:true},upgrades:{heart:0,boots:0,magnet:0,feather:0},secrets:{yarn:[],keepsake:[],gold:[]},achievements:{},bossScenes:{},stats:{stomps:0,bosses:0,bossLevels:{}},trail:'none',landing:'none',coinSound:'classic',pattern:'none',musicTrack:'cozy',unlockAll:false});shopPreview=null;save();titleScreen()}else{b.dataset.sure=1;b.textContent='Tap again to erase'}}});
  ui.querySelector('#vm').oninput=e=>{SAVE.music=+e.target.value;applyVolume();save()};
  ui.querySelector('#vs').oninput=e=>{SAVE.sfx=+e.target.value;applyVolume();save()};
  ui.querySelector('#vs').onchange=()=>sfx('coin');
+ ui.querySelector('#speed').oninput=e=>{SAVE.gameSpeed=clamp(+e.target.value,.5,1.5);STEP=1000/(60*SAVE.gameSpeed);e.target.closest('label').firstChild.textContent=`Game speed · ${SAVE.gameSpeed.toFixed(1)}× `;save()};
+}
+function exportSaveCode(){return'SQ1:'+btoa(unescape(encodeURIComponent(JSON.stringify(SAVE))))}
+function importSaveCode(code){
+ if(typeof code!=='string'||code.length>20000||!code.startsWith('SQ1:'))throw new Error('That does not look like a Sweater Quest save code.');
+ const raw=JSON.parse(decodeURIComponent(escape(atob(code.slice(4)))));
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('The save code data is invalid.');
+ const next={
+  unl:clamp(Math.floor(+raw.unl||1),1,12),coins:clamp(Math.floor(+raw.coins||0),0,1000000000),
+  girl:+raw.girl===0?0:1,style:raw.style==='smooth'?'smooth':'pixel',glasses:!!raw.glasses,
+  mode:raw.mode==='classic'?'classic':'cozy',music:clamp(+raw.music||0,0,1),sfx:clamp(+raw.sfx||0,0,1),
+  mute:!!raw.mute,shake:!!raw.shake,story:!!raw.story,skin:'classic',hat:'none',
+  owned:{skin_classic:true,hat_none:true},upgrades:{heart:0,boots:0,magnet:0,feather:0},
+  stars:{},best:{},secrets:{yarn:[],keepsake:[],gold:[]},achievements:{},bossScenes:{},
+  stats:{stomps:0,bosses:0,bossLevels:{}},trail:'none',landing:'none',coinSound:'classic',
+  pattern:'none',musicTrack:'cozy',gameSpeed:clamp(+raw.gameSpeed||1,.5,1.5),
+  highContrast:!!raw.highContrast,altControls:!!raw.altControls,unlockAll:!!raw.unlockAll
+ };
+ for(const [type,items] of Object.entries(SHOP_CATALOG)){
+  for(const [id,item] of Object.entries(items))if(!item.price||raw.owned?.[type+'_'+id]===true)next.owned[type+'_'+id]=true;
+  const selected=raw[type];if(items[selected]&&next.owned[type+'_'+selected])next[type]=selected;
+ }
+ next.upgrades=Object.assign(next.upgrades,Object.fromEntries(Object.keys(next.upgrades).map(k=>[k,clamp(Math.floor(+raw.upgrades?.[k]||0),0,k==='heart'?2:3)])));
+ for(const k of Object.keys(next.secrets))if(Array.isArray(raw.secrets?.[k]))next.secrets[k]=[...new Set(raw.secrets[k].map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=12))];
+ for(const [id] of ACHIEVEMENTS)if(raw.achievements?.[id])next.achievements[id]=1;
+ for(let i=1;i<=12;i++){
+  if(Number.isFinite(+raw.stars?.[i])&&+raw.stars[i]>=0)next.stars[i]=clamp(Math.floor(+raw.stars[i]),0,3);
+  if(Number.isFinite(+raw.best?.[i])&&+raw.best[i]>=0)next.best[i]=clamp(Math.floor(+raw.best[i]),0,86400);
+  if(raw.bossScenes?.[i])next.bossScenes[i]=1;
+  if(raw.stats?.bossLevels?.[i])next.stats.bossLevels[i]=1;
+ }
+ next.stats.stomps=clamp(Math.floor(+raw.stats?.stomps||0),0,1000000);
+ next.stats.bosses=clamp(Math.floor(+raw.stats?.bosses||Object.keys(next.stats.bossLevels).length),0,1000000);
+ Object.assign(SAVE,next);SAVE.unl=next.unl;
+ STEP=1000/(60*SAVE.gameSpeed);cv.style.filter=SAVE.highContrast?'contrast(1.35) saturate(1.15)':'';
+ save();
+}
+function saveCodeScreen(back){
+ card('saveCode',`<h2>Save Code</h2><p>Export a code to back up your progress, or import one on another device. This stays manual—there is no cloud sync.</p>
+ <textarea id="saveCodeText" rows="5" spellcheck="false" aria-label="Save code">${exportSaveCode()}</textarea><small id="saveCodeMessage">Keep your code private; anyone with it can use that save.</small>
+ <div class="row"><button data-a="copy">Select / Copy</button><button data-a="import">Import Code</button><button class="alt" data-a="back" data-focus>Back</button></div>`,{
+  copy:async()=>{const el=ui.querySelector('#saveCodeText');el.select();try{await navigator.clipboard.writeText(el.value);ui.querySelector('#saveCodeMessage').textContent='Save code copied.'}catch(e){ui.querySelector('#saveCodeMessage').textContent='Code selected—copy it with Ctrl+C.'}},
+  import:()=>{const msg=ui.querySelector('#saveCodeMessage');try{importSaveCode(ui.querySelector('#saveCodeText').value.trim());msg.textContent='Save imported successfully.';sfx('win')}catch(e){msg.textContent=e instanceof SyntaxError?'The save code could not be decoded.':e.message}},
+  back
+ });
+ ui.querySelector('#saveCodeText').onfocus=e=>e.target.select();
 }
 function charScreen(){
  backTo=charScreen;
@@ -1031,7 +1281,16 @@ function charScreen(){
 }
 function drawPreviews(){
  for(const el of previews){const g=+el.dataset.g,main=c;c=el.getContext('2d');c.setTransform(2.3,0,0,2.3,0,0);c.clearRect(0,0,61,61);
-  const sel=+SAVE.girl===g;oval(30,55,15,3.5,'#3b1f4a22');drawChar(30,55-(sel?Math.abs(Math.sin(t*.09))*4:0),!!g,{face:1,carry:sel,wave:!sel,joy:false});c=main}
+  const preview=el.dataset.shopPreview!==undefined&&shopPreview,type=preview&&preview.type,id=preview&&preview.id;
+  const sel=preview||+SAVE.girl===g;oval(30,55,15,3.5,'#3b1f4a22');
+  const opt={face:1,carry:sel,wave:!sel,joy:false};
+  if(preview&&type==='skin')opt.cloth=SHOP_SKINS[id]?.color;
+  if(preview&&type==='hat')opt.hat=id;
+  if(preview&&type==='pattern')opt.pattern=id;
+  drawChar(30,55-(sel?Math.abs(Math.sin(t*.09))*4:0),preview?!!SAVE.girl:!!g,opt);
+  if(preview&&type==='trail')dot(30,50,5,id==='hearts'?'#ff6f91':id==='petals'?'#ffb7cd':'#ffe27a');
+  if(preview&&type==='landing')heart(30,51,4,id==='hearts'?'#ff6f91':id==='petals'?'#ffb7cd':'#ffe27a');
+  c=main}
 }
 function story(){
  const them=girl()?'him':'her';
@@ -1040,10 +1299,10 @@ function story(){
 function levelMap(){
  state='title';paused=false;backTo=levelMap;if(!L||L.n!==1)setupLevel(1);songKey=0;songStep=.19;
  let h='<h2>Choose a level 🧶</h2><div id="grid">';
- for(let i=1;i<=10;i++){const T=mkTheme(i-1),lock=i>SAVE.unl,s=SAVE.stars[i]||0,light=`hsl(${HU[i-1]},80%,92%)`,deep=`hsl(${HU[i-1]},72%,80%)`;
-  h+=`<button data-a="lv" data-l="${i}" style="--a:${light};--b:${deep}" ${lock?'disabled':''} ${i===SAVE.unl?'data-focus':''} aria-label="Level ${i} ${T.n}${lock?', locked':''}"><b>${lock?'🔒':i}</b><span>${T.n}</span><i>${'★'.repeat(s)}${'☆'.repeat(3-s)}</i></button>`}
- h+='</div><small style="margin-top:.7em">Finish a level to unlock the next one</small><div class="row"><button class="alt" data-a="back">Back</button></div>';
- card('map',h,{lv:b=>play(+b.dataset.l),back:charScreen});
+ for(let i=1;i<=12;i++){const idx=i===11?4:i===12?8:(i-1)%10,T=mkTheme(idx),lock=!levelUnlocked(i),s=SAVE.stars[i]||0,light=`hsl(${HU[idx]},80%,92%)`,deep=`hsl(${HU[idx]},72%,80%)`,name=i===11?'Winter Festival':i===12?'Secret Yarn Realm':T.n;
+  h+=`<button data-a="lv" data-l="${i}" style="--a:${light};--b:${deep}" ${lock?'disabled':''} ${i===SAVE.unl?'data-focus':''} aria-label="Level ${i} ${name}${lock?', locked':''}"><b>${lock?'🔒':i>10?'✨':i}</b><span>${name}</span><i>${i<=10?'★'.repeat(s)+'☆'.repeat(3-s):lock?'Locked':'Bonus world'}</i></button>`}
+ h+=`</div><small style="margin-top:.7em">Find 5 yarn balls for Winter Festival; find all 10 yarn balls and keepsakes for the Secret Yarn Realm. Yarn balls: ${secretCount('yarn')}/10 · Keepsakes: ${secretCount('keepsake')}/10</small><div class="row"><button class="alt" data-a="badges">Badges</button><button class="alt" data-a="back">Back</button></div>`;
+ card('map',h,{lv:b=>play(+b.dataset.l),badges:()=>achievementsScreen(levelMap),back:charScreen});
 }
 function play(n){transition(()=>{closeUI();startLevel(n);syncControls();checkRotate()})}
 function pauseMenu(){
@@ -1053,37 +1312,43 @@ function pauseMenu(){
 }
 function resume(){paused=false;closeUI()}
 function showDead(){
- card('dead',`<h2>Out of hearts</h2><p>The sweater is safe. Take a breath and try again.</p><div class="row"><button class="big" data-a="cp" data-focus>From checkpoint</button><button class="alt" data-a="again">Restart level</button><button class="alt" data-a="map">Levels</button></div>`,{
+ card('dead',`<h2>Game Over</h2><p>You ran out of hearts in ${L.theme.n}. The sweater is safe—take a breath and try again.</p><div class="row"><button class="big" data-a="cp" data-focus>From checkpoint</button><button class="alt" data-a="again">Restart level</button><button class="alt" data-a="map">Levels</button></div>`,{
   cp:()=>{closeUI();retryCheckpoint();syncControls()},again:()=>play(lvl),map:()=>transition(levelMap)});
 }
 function showResult(){
- const r=result,last=lvl===10,fmt=s=>`${(s/60)|0}:${String(s%60).padStart(2,'0')}`,them=girl()?'He':'She';
+ const r=result,last=lvl===12,canNext=lvl<12&&levelUnlocked(lvl+1),fmt=s=>`${(s/60)|0}:${String(s%60).padStart(2,'0')}`,them=girl()?'He':'She';
  const goal=(ok,s)=>`<li>${ok?'★':'☆'} ${s}</li>`;
  card('result',`<h2>${last?'Every sweater moment, delivered!':'Level '+lvl+' complete!'}</h2><p>${them} loves it. So cozy! 🧶</p>
  <div class="stars">${[0,1,2].map(i=>`<b class="${i<r.stars?'on':''}" style="--d:${.25+i*.3}s">★</b>`).join('')}</div>
  <ul class="goals">${goal(r.goals[0],'Sweater delivered')}${goal(r.goals[1],`Coins ${r.coins} / ${r.total} (70% needed)`)}${goal(r.goals[2],'No hits taken')}</ul>
- <small>Time ${fmt(r.secs)}${r.newBest?' · new best!':` · best ${fmt(SAVE.best[lvl])}`}</small>
- <div class="row">${last?'<button class="big" data-a="end" data-focus>The end 💖</button>':'<button class="big" data-a="next" data-focus>Next level</button>'}<button class="alt" data-a="again">Replay</button><button class="alt" data-a="map">Levels</button></div>`,{
-  next:()=>play(lvl+1),again:()=>play(lvl),map:()=>transition(levelMap),end:finale});
+ <small>Time ${fmt(r.secs)}${r.newBest?' · new best!':` · best ${fmt(SAVE.best[lvl])}`} · +${r.bonus} shop coins</small>
+ <div class="row">${last?'<button class="big" data-a="end" data-focus>The end 💖</button>':`<button class="big" data-a="${canNext?'next':'map'}" data-focus>${canNext?'Next level':'Choose level'}</button>`}<button class="alt" data-a="again">Replay</button><button class="alt" data-a="map">Levels</button></div>`,{
+  next:()=>levelUnlocked(lvl+1)?play(lvl+1):transition(levelMap),again:()=>play(lvl),map:()=>transition(levelMap),end:finale});
  for(let i=0;i<r.stars;i++)setTimeout(()=>sfx('coin'),250+i*300);
 }
 function finale(){
- const got=Object.values(SAVE.stars).reduce((a,b)=>a+b,0);
+ const got=Object.keys(SAVE.stars).filter(k=>+k<=10).reduce((a,k)=>a+(SAVE.stars[k]||0),0);
  card('finale',`<h2>The End 💖</h2><p>Ten worlds, one red sweater, and two very cozy hearts.</p><p>You collected <b>★ ${got} / 30</b>.${got<30?' Can you get them all?':' A perfect delivery!'}</p>${CREDIT?`<small>A game by ${CREDIT.replace(/</g,'&lt;')}</small>`:''}<div class="row"><button class="big" data-a="title" data-focus>Back to title</button><button class="alt" data-a="map">Levels</button></div>`,{title:()=>transition(titleScreen),map:()=>transition(levelMap)});
 }
 
 /* ---------- input ---------- */
 const pressJump=()=>{if(!K.j&&p)p.jb=8;K.j=1};
-const KEYMAP={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'j',KeyW:'j',Space:'j'};
+const KEYMAP={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'j',KeyW:'j',Space:'j',ArrowDown:'down',KeyS:'down'};
+const ALTKEYMAP={KeyJ:'l',KeyL:'r',KeyI:'j',KeyK:'down'};
 addEventListener('keydown',e=>{
  startAudio();
- const playing=!screen&&state==='play',k=KEYMAP[e.code];
+ if(matchMedia('(pointer: fine)').matches&&e.key.length===1&&!e.target.matches('input,textarea')){
+  adminTyped=(adminTyped+e.key.toLowerCase()).slice(-5);clearTimeout(adminTypedTimer);
+  adminTypedTimer=setTimeout(()=>adminTyped='',800);
+  if(adminTyped==='admin'){adminTyped='';if(state==='play'||backTo||screen)adminMenu();return}
+ }
+ const playing=!screen&&state==='play',k=KEYMAP[e.code]||(SAVE.altControls?ALTKEYMAP[e.code]:undefined);
  if(e.code==='KeyF'&&!e.repeat){toggleFull();return}
  if(e.code==='KeyM'&&!e.repeat){toggleMute();return}
  if((e.code==='Escape'||e.code==='KeyP')&&!e.repeat){if(playing)pauseMenu();else if(screen==='pause')resume();return}
  if(k&&playing){e.preventDefault();if(touchUser){touchUser=false;syncControls()}if(k==='j')pressJump();else K[k]=1}
 });
-addEventListener('keyup',e=>{const k=KEYMAP[e.code];if(k)K[k]=0});
+addEventListener('keyup',e=>{const k=KEYMAP[e.code]||(SAVE.altControls?ALTKEYMAP[e.code]:undefined);if(k)K[k]=0});
 const touches=new Map();
 function refreshTouch(){
  let l=0,r=0,j=0;for(const v of touches.values()){if(v==='l')l=1;if(v==='r')r=1;if(v==='j')j=1}
@@ -1153,7 +1418,7 @@ addEventListener('blur',away);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){away();AC?.suspend()}else AC?.resume()});
 
 /* ---------- main loop: fixed 60 steps a second, drawn smoothly on any refresh rate ---------- */
-let last=0,acc=0;const STEP=1000/60;
+let last=0,acc=0,STEP=1000/(60*SAVE.gameSpeed);
 function frame(now){
  requestAnimationFrame(frame);
  acc+=Math.min(100,now-(last||now));last=now;
